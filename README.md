@@ -11,7 +11,21 @@ Ez a repository egy egyszerűen futtatható demonstrációs alkalmazást tartalm
 
 ## Gyors indítás
 
-### 1. Backend
+### 1. Egy parancsos PoC indítás
+
+A legegyszerűbb mód a PoC elindítására az, hogy a projekt gyökeréből futtatod a `start-poc.ps1` szkriptet:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-poc.ps1
+```
+
+Ez egyszerre elindítja a backendet és a frontend fejlesztői szervert, és megnyitja a webes felületet a böngésződben.
+
+### 2. Manuális indítás
+
+Ha szeretnéd külön-külön indítani a szolgáltatásokat, a következő parancsokat használhatod:
+
+Backend:
 
 ```powershell
 cd backend
@@ -19,7 +33,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.poc:app --host 127.0.0.1 --port 8000
 ```
 
-### 2. Frontend
+Frontend:
 
 ```powershell
 cd frontend
@@ -31,6 +45,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 ```powershell
 cd backend
+git checkout main
 pytest tests/test_poc_api.py -q
 ```
 
