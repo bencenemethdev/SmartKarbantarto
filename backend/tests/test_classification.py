@@ -28,17 +28,6 @@ def test_classify_metadata_shape():
     assert set(meta.keys()) == {"category", "priority", "summary", "confidence", "source"}
 
 
-def test_hash_embedding_deterministic():
-    from app.services.ticket_service import _hash_embedding
-
-    a = _hash_embedding("hello")
-    b = _hash_embedding("hello")
-    c = _hash_embedding("world")
-    assert a == b
-    assert a != c
-    assert len(a) == 768
-
-
 def test_cosine_distance_same_vector():
     from app.services.ticket_service import _cosine_distance
 

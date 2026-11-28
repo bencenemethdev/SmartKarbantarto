@@ -65,6 +65,24 @@ export interface AiEvaluation {
   fallback_source: string
 }
 
+export interface ChatTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AssistantSource {
+  ticket_id: number
+  title: string
+  category: string
+  note_text: string
+  similarity: number
+}
+
+export interface AssistantReply {
+  answer: string
+  sources: AssistantSource[]
+}
+
 export interface ApiError {
   error: { code: string; message: string; field?: string }
 }
@@ -106,6 +124,11 @@ export const api = {
   getTicket: (id: number) => request<Ticket>(`/tickets/${id}`),
   metricsSummary: () => request<MetricsSummary>('/metrics/summary'),
   aiEvaluation: () => request<AiEvaluation>('/ai/evaluation'),
+  askAssistant: (question: string, history: ChatTurn[]) =>
+    request<AssistantReply>('/assistant/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question, history }),
+    }),
   createTicket: (payload: { title: string; description: string; location: string }) =>
     request<Ticket>('/tickets', { method: 'POST', body: JSON.stringify(payload) }),
   resolveTicket: (id: number, note_text: string) =>

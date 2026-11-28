@@ -193,6 +193,7 @@ export default function TicketsPage() {
                     <strong>#{ticket.id}</strong> {ticket.title}
                     <span className={`badge ${ticket.status.toLowerCase()}`}>{STATUS_LABELS[ticket.status] || ticket.status}</span>
                     <span className="ticket-meta">{CATEGORY_LABELS[ticket.category] || ticket.category} · {PRIORITY_LABELS[ticket.priority] || ticket.priority}</span>
+                    <span className="ticket-location">Helyszín: {ticket.location || 'Nincs megadva'}</span>
                   </button>
                 </li>
               ))}
@@ -203,6 +204,7 @@ export default function TicketsPage() {
         {selected && (
           <div className="card">
             <h2>#{selected.id} - {selected.title}</h2>
+            <p><strong>Helyszín:</strong> {selected.location || 'Nincs megadva'}</p>
             <p>{selected.description}</p>
             <p>
               <strong>Kategória:</strong> {CATEGORY_LABELS[selected.category] || selected.category} | <strong>Prioritás:</strong> {PRIORITY_LABELS[selected.priority] || selected.priority}

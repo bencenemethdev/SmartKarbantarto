@@ -50,8 +50,8 @@ export default function NewTicketPage() {
             />
           </label>
           <label>
-            Lakás / helyszín kód
-            <input value={location} onChange={(e) => setLocation(e.target.value)} required minLength={2} />
+            Helyszín (lakás, szoba vagy közös terület)
+            <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Például: A/12, konyha" required minLength={2} />
           </label>
           {error && <p className="error">{error}</p>}
           {message && <p className="success">{message}</p>}

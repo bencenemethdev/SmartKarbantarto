@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -114,3 +115,26 @@ class AiEvaluationResponse(BaseModel):
     priority_accuracy: float
     fallback_source: str
     items: list[AiEvaluationItem]
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class AssistantRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=2000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=8)
+
+
+class AssistantSource(BaseModel):
+    ticket_id: int
+    title: str
+    category: str
+    note_text: str
+    similarity: float
+
+
+class AssistantResponse(BaseModel):
+    answer: str
+    sources: list[AssistantSource]

@@ -5,6 +5,7 @@ import asyncio
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.domain.enums import TicketCategory, TicketPriority, TicketStatus, UserRole
 from app.infra.database import async_session_factory
 from app.infra.models import Notification, ResolutionNote, TechnicianProfile, Ticket, User
@@ -14,6 +15,7 @@ from app.services.ticket_service import AIService, hash_password
 async def seed_data(session: AsyncSession) -> None:
     existing = await session.scalar(select(User).limit(1))
     if existing:
+        await _seed_knowledge_cases(session)
         return
 
     reporter1 = User(
@@ -86,7 +88,9 @@ async def seed_data(session: AsyncSession) -> None:
 
     ai = AIService()
     embedding = await ai.embed_text(
-        "Csöpög a konyhai csap. Csere a csaptelep gumitömítése, majd ellenőrzés."
+        "A csaptelep gumitömítésének cseréje, majd ellenőrzés.",
+        task_type="RETRIEVAL_DOCUMENT",
+        title=resolved_ticket.title,
     )
     session.add(
         ResolutionNote(
@@ -94,6 +98,7 @@ async def seed_data(session: AsyncSession) -> None:
             technician_id=tech1.id,
             note_text="A csaptelep gumitömítését cseréltem, majd 30 percnyi próba alatt nem csöpögött.",
             embedding=embedding,
+                embedding_model=settings.gemini_embedding_model if embedding else None,
         )
     )
 
@@ -120,6 +125,83 @@ async def seed_data(session: AsyncSession) -> None:
             ),
         ]
     )
+    await session.commit()
+    await _seed_knowledge_cases(session)
+
+
+async def _seed_knowledge_cases(session: AsyncSession) -> None:
+    reporter = await session.scalar(select(User).where(User.role == UserRole.REPORTER.value).order_by(User.id))
+    technician = await session.scalar(select(User).where(User.role == UserRole.TECHNICIAN.value).order_by(User.id))
+    if not reporter or not technician:
+        return
+
+    examples = [
+        (
+            "Radiátor nem fűt a hálószobában",
+            "A hálószobai radiátor hideg maradt, miközben a lakás többi helyiségében működik a fűtés.",
+            "B/05, hálószoba",
+            TicketCategory.HEATING.value,
+            TicketPriority.HIGH.value,
+            "A szerelő légtelenítette a radiátort, ellenőrizte a szelepet, majd próbaüzemmel igazolta a fűtést.",
+        ),
+        (
+            "Folyosói kapcsoló nem működik",
+            "A közös folyosón a kapcsoló nem működteti a lámpát.",
+            "C épület, 2. emelet, folyosó",
+            TicketCategory.ELECTRIC.value,
+            TicketPriority.HIGH.value,
+            "A szerelő áramtalanítás után kicserélte a hibás kapcsolót, majd ellenőrizte a világítás működését.",
+        ),
+        (
+            "A lift ajtaja nem csukódik",
+            "A lift ajtaja többszöri próbálkozásra sem záródik be.",
+            "A épület, földszint, lift",
+            TicketCategory.COMMON_AREA.value,
+            TicketPriority.URGENT.value,
+            "A karbantartó ellenőrizte és megtisztította az ajtó érzékelőjét, majd biztonsági próbát végzett.",
+        ),
+        (
+            "Meglazult a tároló polca",
+            "A közös tárolóban az egyik polc rögzítése meglazult.",
+            "Közös tároló",
+            TicketCategory.OTHER.value,
+            TicketPriority.MEDIUM.value,
+            "A szerelő megerősítette a polc fali rögzítését és ellenőrizte a stabilitását.",
+        ),
+    ]
+    known_titles = set((await session.scalars(select(Ticket.title))).all())
+    ai = AIService()
+
+    for title, description, location, category, priority, note_text in examples:
+        if title in known_titles:
+            continue
+        ticket = Ticket(
+            reporter_id=reporter.id,
+            assigned_to=technician.id,
+            title=title,
+            description=description,
+            location=location,
+            category=category,
+            priority=priority,
+            status=TicketStatus.RESOLVED.value,
+        )
+        session.add(ticket)
+        await session.flush()
+        embedding = await ai.embed_text(
+            f"{description}. {note_text}",
+            task_type="RETRIEVAL_DOCUMENT",
+            title=title,
+        )
+        session.add(
+            ResolutionNote(
+                ticket_id=ticket.id,
+                technician_id=technician.id,
+                note_text=note_text,
+                embedding=embedding,
+                embedding_model=settings.gemini_embedding_model if embedding else None,
+            )
+        )
+
     await session.commit()
 
 

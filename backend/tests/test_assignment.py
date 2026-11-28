@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import TicketCategory, UserRole
@@ -30,6 +31,10 @@ async def test_find_best_technician_prefers_lower_load(db_session: AsyncSession)
 @pytest.mark.asyncio
 async def test_find_best_technician_respects_specialty(db_session: AsyncSession):
     service = AssignmentService()
+    seeded_profiles = (await db_session.scalars(select(TechnicianProfile))).all()
+    for profile in seeded_profiles:
+        profile.is_available = False
+
     tech = User(
         email="tech-electric@demo.local",
         password_hash=hash_password("demo1234"),
@@ -49,10 +54,9 @@ async def test_find_best_technician_respects_specialty(db_session: AsyncSession)
 
     water = await service.find_best_technician(db_session, TicketCategory.WATER.value)
     electric = await service.find_best_technician(db_session, TicketCategory.ELECTRIC.value)
+    assert water is None
     assert electric is not None
     assert electric.email == "tech-electric@demo.local"
-    if water:
-        assert water.email != "tech-electric@demo.local" or water.email == "szerelo1@demo.local"
 
 
 @pytest.mark.asyncio

@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -23,6 +24,7 @@ app = FastAPI(
     description="AI-alapú épületüzemeltetési jegykezelő rendszer",
     lifespan=lifespan,
 )
+logger = logging.getLogger(__name__)
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,6 +51,23 @@ async def http_exception_handler(_: Request, exc: HTTPException):
     return JSONResponse(
         status_code=exc.status_code,
         content=ErrorResponse(error={"code": "HTTP_ERROR", "message": str(exc.detail)}).model_dump(),
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception):
+    logger.error(
+        "unhandled_request_error request_id=%s method=%s path=%s",
+        getattr(request.state, "request_id", "unknown"),
+        request.method,
+        request.url.path,
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
+    return JSONResponse(
+        status_code=500,
+        content=ErrorResponse(
+            error={"code": "INTERNAL_ERROR", "message": "Váratlan szerverhiba történt."}
+        ).model_dump(),
     )
 
 

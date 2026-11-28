@@ -1,5 +1,7 @@
+import asyncio
 import json
 import logging
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -126,51 +128,72 @@ class AIService:
                 "priority (LOW|MEDIUM|HIGH|URGENT), summary (string), confidence (0-1). "
                 f"Title: {title}. Description: {description}. Location code: {location}."
             )
-            response = client.models.generate_content(model=settings.gemini_model, contents=prompt)
-            text = response.text.strip()
+            response = await asyncio.to_thread(
+                client.models.generate_content,
+                model=settings.gemini_model,
+                contents=prompt,
+            )
+            text = (response.text or "").strip()
+            if not text:
+                raise ValueError("Gemini returned an empty classification response")
             if text.startswith("```"):
                 text = text.split("\n", 1)[1].rsplit("```", 1)[0].strip()
             data = json.loads(text)
+            category = data.get("category", TicketCategory.OTHER.value)
+            priority = data.get("priority", TicketPriority.MEDIUM.value)
+            confidence = float(data.get("confidence", 0.8))
+            if category not in {item.value for item in TicketCategory}:
+                raise ValueError("Gemini returned an unknown category")
+            if priority not in {item.value for item in TicketPriority}:
+                raise ValueError("Gemini returned an unknown priority")
+            if not 0 <= confidence <= 1:
+                raise ValueError("Gemini returned an invalid confidence")
             return ClassificationResult(
-                category=data.get("category", TicketCategory.OTHER.value),
-                priority=data.get("priority", TicketPriority.MEDIUM.value),
-                summary=data.get("summary", title),
-                confidence=float(data.get("confidence", 0.8)),
+                category=category,
+                priority=priority,
+                summary=str(data.get("summary", title))[:1000],
+                confidence=confidence,
                 source="gemini",
             )
         except Exception as exc:
             logger.warning("AI classification failed, using fallback: %s", exc)
             return classify_with_rules(title, description)
 
-    async def embed_text(self, text: str) -> list[float] | None:
+    async def embed_text(
+        self,
+        text: str,
+        task_type: str = "RETRIEVAL_QUERY",
+        title: str | None = None,
+    ) -> list[float] | None:
         if not settings.gemini_api_key:
-            return _hash_embedding(text)
+            return None
 
         try:
             from google import genai
+            from google.genai import types
 
             client = genai.Client(api_key=settings.gemini_api_key)
-            result = client.models.embed_content(
+            result = await asyncio.to_thread(
+                client.models.embed_content,
                 model=settings.gemini_embedding_model,
                 contents=text,
+                config=types.EmbedContentConfig(
+                    task_type=task_type,
+                    title=title,
+                    output_dimensionality=768,
+                ),
             )
             values = result.embeddings[0].values
-            return list(values)[:768]
+            if len(values) != 768:
+                logger.error("Embedding model returned %s dimensions; expected 768", len(values))
+                return None
+            norm = math.sqrt(sum(value * value for value in values))
+            if norm == 0:
+                return None
+            return [value / norm for value in values]
         except Exception as exc:
-            logger.warning("Embedding failed, using hash fallback: %s", exc)
-            return _hash_embedding(text)
-
-
-def _hash_embedding(text: str, dim: int = 768) -> list[float]:
-    """Deterministic fallback embedding for dev/tests without API key."""
-    import hashlib
-
-    digest = hashlib.sha256(text.encode()).digest()
-    values = []
-    for i in range(dim):
-        byte = digest[i % len(digest)]
-        values.append((byte / 127.5) - 1.0)
-    return values
+            logger.warning("Embedding unavailable: %s", exc)
+            return None
 
 
 class AssignmentService:
@@ -215,14 +238,18 @@ class SimilarCaseService:
         limit: int = 3,
     ) -> list[dict]:
         ai = AIService()
-        query_embedding = await ai.embed_text(f"{title}. {description}")
+        query_embedding = await ai.embed_text(f"{title}. {description}", task_type="RETRIEVAL_QUERY")
         if not query_embedding:
             return []
 
         stmt = (
             select(ResolutionNote, Ticket)
             .join(Ticket, Ticket.id == ResolutionNote.ticket_id)
-            .where(Ticket.category == category, ResolutionNote.embedding.is_not(None))
+            .where(
+                Ticket.category == category,
+                ResolutionNote.embedding.is_not(None),
+                ResolutionNote.embedding_model == settings.gemini_embedding_model,
+            )
             .order_by(ResolutionNote.embedding.cosine_distance(query_embedding))
             .limit(limit)
         )
@@ -375,12 +402,17 @@ class TicketService:
         if len(note_text.strip()) < 20:
             raise AppError("VALIDATION_ERROR", "A megoldási jegyzet túl rövid.", 400, "note_text")
 
-        embedding = await self.ai.embed_text(f"{ticket.title}. {ticket.description}. {note_text}")
+        embedding = await self.ai.embed_text(
+            f"{ticket.description}. {note_text}",
+            task_type="RETRIEVAL_DOCUMENT",
+            title=ticket.title,
+        )
         note = ResolutionNote(
             ticket_id=ticket.id,
             technician_id=technician.id,
             note_text=note_text.strip(),
             embedding=embedding,
+            embedding_model=settings.gemini_embedding_model if embedding else None,
         )
         ticket.status = TicketStatus.RESOLVED.value
         ticket.resolved_at = datetime.now(UTC)

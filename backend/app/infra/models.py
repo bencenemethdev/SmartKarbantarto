@@ -66,6 +66,7 @@ class ResolutionNote(Base):
     technician_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     note_text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(768), nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ticket: Mapped[Ticket] = relationship(back_populates="resolution_note")

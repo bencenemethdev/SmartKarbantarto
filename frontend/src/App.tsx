@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
+import AssistantPage from './pages/AssistantPage'
 import LoginPage from './pages/LoginPage'
 import NewTicketPage from './pages/NewTicketPage'
 import TicketsPage from './pages/TicketsPage'
@@ -30,6 +31,7 @@ export default function App() {
             <>
               {user && <span className="role-chip">{user.name}</span>}
               <Link to="/">Jegyek</Link>
+              <Link to="/assistant">Asszisztens</Link>
               {(user.role === 'REPORTER' || user.role === 'ADMIN') && <Link to="/new">Új bejelentés</Link>}
               <button type="button" onClick={logout}>
                 Kilépés
@@ -43,6 +45,14 @@ export default function App() {
       <main className="page-shell">
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/assistant"
+            element={
+              <Protected>
+                <AssistantPage />
+              </Protected>
+            }
+          />
           <Route
             path="/"
             element={

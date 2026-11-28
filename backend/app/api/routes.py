@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, require_roles
 from app.api.schemas import (
     AiEvaluationResponse,
+    AssistantRequest,
+    AssistantResponse,
     ErrorResponse,
     HealthResponse,
     LoginRequest,
@@ -20,6 +22,7 @@ from app.domain.enums import UserRole
 from app.infra.database import get_db
 from app.infra.models import User
 from app.services.ai_evaluation import evaluate_rule_classifier
+from app.services.assistant_service import MaintenanceAssistant
 from app.services.ticket_service import (
     AppError,
     TicketService,
@@ -29,6 +32,7 @@ from app.services.ticket_service import (
 
 router = APIRouter()
 ticket_service = TicketService()
+maintenance_assistant = MaintenanceAssistant()
 
 
 def _ticket_response(ticket) -> TicketResponse:
@@ -64,6 +68,16 @@ async def health(session: AsyncSession = Depends(get_db)):
 @router.get("/ai/evaluation", response_model=AiEvaluationResponse, tags=["ai"])
 async def ai_evaluation(_: User = Depends(get_current_user)):
     return evaluate_rule_classifier()
+
+
+@router.post("/assistant/chat", response_model=AssistantResponse, tags=["assistant"])
+async def chat_with_assistant(
+    payload: AssistantRequest,
+    _: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+):
+    answer, sources = await maintenance_assistant.answer(session, payload.question, payload.history)
+    return AssistantResponse(answer=answer, sources=sources)
 
 
 @router.post("/auth/login", response_model=TokenResponse, tags=["auth"])

@@ -3,8 +3,9 @@
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from alembic import op
 from pgvector.sqlalchemy import Vector
+
+from alembic import op
 
 revision: str = "001_initial"
 down_revision: Union[str, None] = None
